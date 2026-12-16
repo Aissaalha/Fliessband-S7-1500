@@ -1,0 +1,57 @@
+FUNCTION_BLOCK "Auswerfer_FB"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      Rot : Bool;
+      Schwarz : Bool;
+      Alum : Bool;
+      V_Band : Real;
+      LS02 : Bool;
+      Schwarz_ME : Bool;
+      Rot_ME : Bool;
+      Alum_ME : Bool;
+   END_VAR
+
+   VAR_OUTPUT 
+      Auswerfer_1 : Bool;
+   END_VAR
+
+   VAR 
+      S1 { ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'; S7_SetPoint := 'True'} : Real := 150.0;
+      T1 : Real;
+      T_Auswerfer : Time;
+      LS2 : Bool;
+      RLT2 : Bool;
+      Ind_1 : Bool;
+      Wartet : Bool;
+      Pulse {InstructionName := 'TP_TIME'; LibVersion := '1.0'; S7_SetPoint := 'False'} : TP_TIME;
+   END_VAR
+
+
+BEGIN
+	// Laufzeit von Lichtschranke 2 bis zum Auswerfer (V_Band in mm/ms -> T1 in ms)
+	IF #V_Band > 0 THEN
+	    #T1 := (#S1 / #V_Band);
+	END_IF;
+	
+	// Teil verlaesst Lichtschranke 2: Auswurfzeitpunkt setzen und Auswurf scharf schalten
+	IF NOT #LS2 AND #LS02 THEN
+	    #T_Auswerfer := TIME_TCK() + DINT_TO_TIME(REAL_TO_DINT(#T1));
+	    #Wartet := TRUE;
+	END_IF;
+	
+	// Genau ein Impuls je Teil, nur wenn das Material ausgewaehlt ist
+	#Pulse(IN := #Wartet
+	       AND (TIME_TCK() - #T_Auswerfer >= T#0ms)
+	       AND ((#Rot AND #Rot_ME) OR (#Schwarz AND #Schwarz_ME) OR (#Alum AND #Alum_ME)),
+	       PT := T#1s,
+	       Q => #Auswerfer_1);
+	
+	// Zeitpunkt erreicht: Teil ist am Auswerfer vorbei, bis zum naechsten Teil nicht mehr scharf
+	IF #Wartet AND (TIME_TCK() - #T_Auswerfer >= T#0ms) THEN
+	    #Wartet := FALSE;
+	END_IF;
+	
+	#LS2 := #LS02;
+	
+END_FUNCTION_BLOCK

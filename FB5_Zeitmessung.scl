@@ -1,0 +1,36 @@
+FUNCTION_BLOCK "Zeitmessung"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      LS01 : Bool;
+      LS02 : Bool;
+   END_VAR
+
+   VAR_OUTPUT 
+      V_Band_1 : Real;
+   END_VAR
+
+   VAR 
+      Prev_LS01 : Bool;
+      Prev_LS02 : Bool;
+      StartTime : Time;
+      EndTime : Time;
+      Delta_T : Time;
+      Distanz { ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'; S7_SetPoint := 'True'} : Real := 215.0;
+      V_Band : Real;
+   END_VAR
+
+
+BEGIN
+	IF #Prev_LS01 AND NOT #LS01 THEN
+	    #StartTime := TIME_TCK();
+	END_IF;
+	
+	IF #Prev_LS02 AND NOT #LS02 THEN
+	    #EndTime := TIME_TCK();
+	    #Delta_T := #EndTime - #StartTime;
+	    #V_Band_1 := #Distanz / DINT_TO_REAL(TIME_TO_DINT(#Delta_T));
+	END_IF;
+	#Prev_LS01 := #LS01;
+	#Prev_LS02 := #LS02;
+END_FUNCTION_BLOCK

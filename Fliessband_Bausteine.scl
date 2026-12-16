@@ -1,0 +1,216 @@
+﻿FUNCTION_BLOCK "MaterialErkennung"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      LS01 : Bool := False;
+      LS02 : Bool := False;
+      RLT01 : Bool;
+      RLT02 : Bool;
+      Ind : Bool;
+   END_VAR
+
+   VAR_OUTPUT 
+      Schwarz : Bool;
+      Rot : Bool;
+      Alum : Bool;
+   END_VAR
+
+   VAR 
+      LS2 : Bool := True;
+      LS1 : Bool := True;
+      RLT1 : Bool;
+      RLT2 : Bool;
+      Ind_1 : Bool;
+      SchwarzCounter : DInt;
+      RotCounter : DInt;
+      AlumCounter : DInt;
+      RLT1_Save : Bool;
+      LS1_Save : Bool := True;
+      LS2_Save : Bool := True;
+      RLT2_Save : Bool;
+      Ind_Save : Bool;
+   END_VAR
+
+
+BEGIN
+	// Neues Teil an Lichtschranke 2: zuerst als schwarz eingestuft
+	IF #LS2 AND NOT #LS02 THEN
+	    #Schwarz := TRUE;
+	    #Rot := FALSE;
+	    #Alum := FALSE;
+	    #SchwarzCounter := #SchwarzCounter + 1;
+	END_IF;
+	
+	// Reflexion: nur ein als schwarz eingestuftes Teil wird zu rot
+	IF NOT #RLT2 AND #RLT02 AND #Schwarz THEN
+	    #Schwarz := FALSE;
+	    #Rot := TRUE;
+	    #Alum := FALSE;
+	    #RotCounter := #RotCounter + 1;
+	    IF #SchwarzCounter > 0 THEN
+	        #SchwarzCounter := #SchwarzCounter - 1;
+	    END_IF;
+	END_IF;
+	
+	// Induktiv: ein schwarz oder rot eingestuftes Teil wird zu Alu
+	IF NOT #Ind_1 AND #Ind AND NOT #Alum AND (#Schwarz OR #Rot) THEN
+	    IF #Rot THEN
+	        IF #RotCounter > 0 THEN
+	            #RotCounter := #RotCounter - 1;
+	        END_IF;
+	    ELSE
+	        IF #SchwarzCounter > 0 THEN
+	            #SchwarzCounter := #SchwarzCounter - 1;
+	        END_IF;
+	    END_IF;
+	    #Schwarz := FALSE;
+	    #Rot := FALSE;
+	    #Alum := TRUE;
+	    #AlumCounter := #AlumCounter + 1;
+	END_IF;
+	
+	#LS2 := #LS02;
+	#RLT2 := #RLT02;
+	#Ind_1 := #Ind;
+	
+END_FUNCTION_BLOCK
+
+FUNCTION_BLOCK "Zeitmessung"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      LS01 : Bool;
+      LS02 : Bool;
+   END_VAR
+
+   VAR_OUTPUT 
+      V_Band_1 : Real;
+   END_VAR
+
+   VAR 
+      Prev_LS01 : Bool;
+      Prev_LS02 : Bool;
+      StartTime : Time;
+      EndTime : Time;
+      Delta_T : Time;
+      Distanz { ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'; S7_SetPoint := 'True'} : Real := 215.0;
+      V_Band : Real;
+   END_VAR
+
+
+BEGIN
+	IF #Prev_LS01 AND NOT #LS01 THEN
+	    #StartTime := TIME_TCK();
+	END_IF;
+	
+	IF #Prev_LS02 AND NOT #LS02 THEN
+	    #EndTime := TIME_TCK();
+	    #Delta_T := #EndTime - #StartTime;
+	    #V_Band_1 := #Distanz / DINT_TO_REAL(TIME_TO_DINT(#Delta_T));
+	END_IF;
+	#Prev_LS01 := #LS01;
+	#Prev_LS02 := #LS02;
+END_FUNCTION_BLOCK
+
+FUNCTION_BLOCK "Auswerfer_FB"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      Rot : Bool;
+      Schwarz : Bool;
+      Alum : Bool;
+      V_Band : Real;
+      LS02 : Bool;
+      Schwarz_ME : Bool;
+      Rot_ME : Bool;
+      Alum_ME : Bool;
+   END_VAR
+
+   VAR_OUTPUT 
+      Auswerfer_1 : Bool;
+   END_VAR
+
+   VAR 
+      S1 { ExternalAccessible := 'False'; ExternalVisible := 'False'; ExternalWritable := 'False'; S7_SetPoint := 'True'} : Real := 150.0;
+      T1 : Real;
+      T_Auswerfer : Time;
+      LS2 : Bool;
+      RLT2 : Bool;
+      Ind_1 : Bool;
+      Wartet : Bool;
+      Pulse {InstructionName := 'TP_TIME'; LibVersion := '1.0'; S7_SetPoint := 'False'} : TP_TIME;
+   END_VAR
+
+
+BEGIN
+	// Laufzeit von Lichtschranke 2 bis zum Auswerfer (V_Band in mm/ms -> T1 in ms)
+	IF #V_Band > 0 THEN
+	    #T1 := (#S1 / #V_Band);
+	END_IF;
+	
+	// Teil verlaesst Lichtschranke 2: Auswurfzeitpunkt setzen und Auswurf scharf schalten
+	IF NOT #LS2 AND #LS02 THEN
+	    #T_Auswerfer := TIME_TCK() + DINT_TO_TIME(REAL_TO_DINT(#T1));
+	    #Wartet := TRUE;
+	END_IF;
+	
+	// Genau ein Impuls je Teil, nur wenn das Material ausgewaehlt ist
+	#Pulse(IN := #Wartet
+	       AND (TIME_TCK() - #T_Auswerfer >= T#0ms)
+	       AND ((#Rot AND #Rot_ME) OR (#Schwarz AND #Schwarz_ME) OR (#Alum AND #Alum_ME)),
+	       PT := T#1s,
+	       Q => #Auswerfer_1);
+	
+	// Zeitpunkt erreicht: Teil ist am Auswerfer vorbei, bis zum naechsten Teil nicht mehr scharf
+	IF #Wartet AND (TIME_TCK() - #T_Auswerfer >= T#0ms) THEN
+	    #Wartet := FALSE;
+	END_IF;
+	
+	#LS2 := #LS02;
+	
+END_FUNCTION_BLOCK
+
+FUNCTION_BLOCK "Band_Steuerung"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_OUTPUT 
+      Band : Bool;
+      Richtung : Bool;
+   END_VAR
+
+   VAR 
+      HMI_Ein : Bool;
+      HMI_Aus : Bool;
+      HMI_Rueckwaerts : Bool;
+      HMI_Reset : Bool;
+      Band_Ein_Vorher : Bool;
+      V_mm_s : Real;
+      HMI_Auswahl_Rot : Bool;
+      HMI_Auswahl_Schwarz : Bool;
+      HMI_Auswahl_Alu : Bool;
+   END_VAR
+
+
+BEGIN
+	// Band EIN/AUS mit Selbsthaltung (Tasten vom HMI)
+	#Band := (#HMI_Ein OR #Band) AND NOT #HMI_Aus;
+	
+	// Fahrtrichtung nur bei stehendem Band umschaltbar (0 = vorwaerts, 1 = rueckwaerts)
+	IF NOT #Band THEN
+	    #Richtung := #HMI_Rueckwaerts;
+	END_IF;
+	
+	// Betriebsdaten initialisieren: beim Einschalten des Bands oder per Reset-Taste
+	IF (#Band AND NOT #Band_Ein_Vorher) OR #HMI_Reset THEN
+	    "MaterialErkennung_DB_1".SchwarzCounter := 0;
+	    "MaterialErkennung_DB_1".RotCounter := 0;
+	    "MaterialErkennung_DB_1".AlumCounter := 0;
+	    "Zeitmessung_FB".V_Band_1 := 0.0;
+	END_IF;
+	#Band_Ein_Vorher := #Band;
+	
+	// Geschwindigkeit fuer das HMI: V_Band_1 ist in mm/ms -> Umrechnung in mm/s
+	#V_mm_s := "Zeitmessung_FB".V_Band_1 * 1000.0;
+	
+END_FUNCTION_BLOCK
+

@@ -1,0 +1,76 @@
+FUNCTION_BLOCK "MaterialErkennung"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      LS01 : Bool := False;
+      LS02 : Bool := False;
+      RLT01 : Bool;
+      RLT02 : Bool;
+      Ind : Bool;
+   END_VAR
+
+   VAR_OUTPUT 
+      Schwarz : Bool;
+      Rot : Bool;
+      Alum : Bool;
+   END_VAR
+
+   VAR 
+      LS2 : Bool := True;
+      LS1 : Bool := True;
+      RLT1 : Bool;
+      RLT2 : Bool;
+      Ind_1 : Bool;
+      SchwarzCounter : DInt;
+      RotCounter : DInt;
+      AlumCounter : DInt;
+      RLT1_Save : Bool;
+      LS1_Save : Bool := True;
+      LS2_Save : Bool := True;
+      RLT2_Save : Bool;
+      Ind_Save : Bool;
+   END_VAR
+
+
+BEGIN
+	// Neues Teil an Lichtschranke 2: zuerst als schwarz eingestuft
+	IF #LS2 AND NOT #LS02 THEN
+	    #Schwarz := TRUE;
+	    #Rot := FALSE;
+	    #Alum := FALSE;
+	    #SchwarzCounter := #SchwarzCounter + 1;
+	END_IF;
+	
+	// Reflexion: nur ein als schwarz eingestuftes Teil wird zu rot
+	IF NOT #RLT2 AND #RLT02 AND #Schwarz THEN
+	    #Schwarz := FALSE;
+	    #Rot := TRUE;
+	    #Alum := FALSE;
+	    #RotCounter := #RotCounter + 1;
+	    IF #SchwarzCounter > 0 THEN
+	        #SchwarzCounter := #SchwarzCounter - 1;
+	    END_IF;
+	END_IF;
+	
+	// Induktiv: ein schwarz oder rot eingestuftes Teil wird zu Alu
+	IF NOT #Ind_1 AND #Ind AND NOT #Alum AND (#Schwarz OR #Rot) THEN
+	    IF #Rot THEN
+	        IF #RotCounter > 0 THEN
+	            #RotCounter := #RotCounter - 1;
+	        END_IF;
+	    ELSE
+	        IF #SchwarzCounter > 0 THEN
+	            #SchwarzCounter := #SchwarzCounter - 1;
+	        END_IF;
+	    END_IF;
+	    #Schwarz := FALSE;
+	    #Rot := FALSE;
+	    #Alum := TRUE;
+	    #AlumCounter := #AlumCounter + 1;
+	END_IF;
+	
+	#LS2 := #LS02;
+	#RLT2 := #RLT02;
+	#Ind_1 := #Ind;
+	
+END_FUNCTION_BLOCK

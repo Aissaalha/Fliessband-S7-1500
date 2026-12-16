@@ -1,0 +1,43 @@
+FUNCTION_BLOCK "Band_Steuerung"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_OUTPUT 
+      Band : Bool;
+      Richtung : Bool;
+   END_VAR
+
+   VAR 
+      HMI_Ein : Bool;
+      HMI_Aus : Bool;
+      HMI_Rueckwaerts : Bool;
+      HMI_Reset : Bool;
+      Band_Ein_Vorher : Bool;
+      V_mm_s : Real;
+      HMI_Auswahl_Rot : Bool;
+      HMI_Auswahl_Schwarz : Bool;
+      HMI_Auswahl_Alu : Bool;
+   END_VAR
+
+
+BEGIN
+	// Band EIN/AUS mit Selbsthaltung (Tasten vom HMI)
+	#Band := (#HMI_Ein OR #Band) AND NOT #HMI_Aus;
+	
+	// Fahrtrichtung nur bei stehendem Band umschaltbar (0 = vorwaerts, 1 = rueckwaerts)
+	IF NOT #Band THEN
+	    #Richtung := #HMI_Rueckwaerts;
+	END_IF;
+	
+	// Betriebsdaten initialisieren: beim Einschalten des Bands oder per Reset-Taste
+	IF (#Band AND NOT #Band_Ein_Vorher) OR #HMI_Reset THEN
+	    "MaterialErkennung_DB_1".SchwarzCounter := 0;
+	    "MaterialErkennung_DB_1".RotCounter := 0;
+	    "MaterialErkennung_DB_1".AlumCounter := 0;
+	    "Zeitmessung_FB".V_Band_1 := 0.0;
+	END_IF;
+	#Band_Ein_Vorher := #Band;
+	
+	// Geschwindigkeit fuer das HMI: V_Band_1 ist in mm/ms -> Umrechnung in mm/s
+	#V_mm_s := "Zeitmessung_FB".V_Band_1 * 1000.0;
+	
+END_FUNCTION_BLOCK
