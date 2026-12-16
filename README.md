@@ -4,11 +4,11 @@ SPS-Projekt in **TIA Portal V18** für ein Fließband. Die Anlage erkennt Werkst
 
 Das Projekt wurde im Labor an der realen Hardware getestet und hat gut funktioniert. Danach habe ich ein HMI für die Bedienung entwickelt.
 
-![HMI](docs/hmi_grundbild.png)
+![HMI](hmi_grundbild.png)
 
 ## Hardware
 
-![Netzsicht](docs/netzsicht.png)
+![Netzsicht](netzsicht.png)
 
 - Steuerung: S7-1500, CPU 1511-1 PN
 - HMI: KTP1200 Basic PN
@@ -24,10 +24,10 @@ Programmiert in SCL:
 | FB6 Auswerfer | Wirft das gewählte Material aus |
 | FB7 Band_Steuerung | Band Ein/Aus, Fahrtrichtung, Zähler-Reset |
 
-![SCL-Code](docs/tia_scl_materialerkennung.png)
+![SCL-Code](tia_scl_materialerkennung.png)
 
-Der Code liegt im Ordner [`src/`](src/).
+Der Code liegt in den `.scl`-Dateien.
 
 ## Projekt öffnen
 
-[`projekt/Fliessband.zap18`](projekt/Fliessband.zap18) herunterladen und in TIA Portal V18 über *Projekt → Dearchivieren* öffnen.
+[`Fliessband.zap18`](Fliessband.zap18) herunterladen und in TIA Portal V18 über *Projekt → Dearchivieren* öffnen.
